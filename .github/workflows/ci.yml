@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: portfolio
+          POSTGRES_PASSWORD: portfolio
+          POSTGRES_DB: portfolio
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U portfolio"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://portfolio:portfolio@localhost:5432/portfolio
+      AUTH_SECRET: ci-only-secret-${{ github.run_id }}
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      ADMIN_EMAIL: ci-admin@portfolio.test
+      ADMIN_NAME: CI Admin
+      ADMIN_PASSWORD: ci-password-${{ github.run_id }}
+      TEST_BASE_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma migrate deploy
+      - run: npm run db:seed
+      - run: npm run admin:create
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+      - name: Start production server
+        run: npm start &
+      - run: npx --yes wait-on http://localhost:3000/robots.txt --timeout 60000
+      - run: npm test

@@ -1,26 +1,682 @@
 @import "tailwindcss";
 
+/* ========================================
+   1. DESIGN TOKENS
+======================================== */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #090a0f;
+  --surface: #151720;
+  --elevated: #1b1e29;
+
+  --foreground: #f4f4f5;
+  --muted: #a1a1aa;
+  --subtle: #71717a;
+
+  --accent: #4f7dff;
+  --accent-hover: #3d6ce8;
+  --accent-soft: #18264a;
+  --secondary-blue: #60a5fa;
+  --secondary-purple: #8b5cf6;
+
+  --border: #252735;
+  --border-hover: #3a4054;
+
+  /* Syntax colours (code editor) */
+  --syn-keyword: #a78bfa;
+  --syn-ident: #7aa2ff;
+  --syn-string: #86efac;
+  --syn-punct: #71717a;
+  --syn-plain: #e4e4e7;
+  --syn-tag: #60a5fa;
+
+  /* Motion language: one easing, three durations. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 160ms;
+  --dur-base: 280ms;
+  --dur-slow: 480ms;
+
+  --nav-height: 72px;
 }
+
+/* ========================================
+   2. TAILWIND THEME MAPPING
+======================================== */
 
 @theme inline {
   --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-elevated: var(--elevated);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-sky: var(--secondary-blue);
+  --color-violet: var(--secondary-purple);
+  --color-border: var(--border);
+  --color-border-hover: var(--border-hover);
+
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, monospace;
+
+  --ease-out-soft: var(--ease-out);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* ========================================
+   3. BASE
+======================================== */
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--nav-height) + 16px);
+  background: var(--background);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;
+}
+
+::selection {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.skip-link {
+  position: fixed;
+  left: 16px;
+  top: -64px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  transition: top 0.2s var(--ease-out);
+}
+.skip-link:focus {
+  top: 12px;
+}
+
+/* ========================================
+   4. LAYOUT UTILITIES
+======================================== */
+
+.site-container {
+  width: min(100% - 48px, 1200px);
+  margin-inline: auto;
+}
+
+.section-padding {
+  padding-block: clamp(88px, 11vw, 144px);
+}
+
+/* Blueprint grid used behind the hero — the "drafting table" for the build. */
+.blueprint {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.035) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 70% 60% at 65% 40%, #000 30%, transparent 80%);
+}
+
+@media (max-width: 768px) {
+  .site-container {
+    width: min(100% - 32px, 1200px);
+  }
+}
+
+/* ========================================
+   5. SCROLL REVEAL
+   Handled once per element by <RevealScope> with the Web Animations API —
+   no CSS is needed here, and without JS everything stays visible.
+======================================== */
+
+/* ========================================
+   6. HERO STAGE (Code → Creation)
+======================================== */
+
+.stage {
+  container-type: inline-size;
+}
+
+.stage-code {
+  font-size: clamp(9.5px, 2.15cqw, 12.5px);
+  line-height: 1.75;
+}
+
+.stage-ui {
+  font-size: clamp(8.5px, 1.9cqw, 11.5px);
+}
+
+.caret {
+  display: inline-block;
+  width: 0.55em;
+  height: 1.25em;
+  background: var(--accent);
+  border-radius: 1px;
+  animation: caret-blink 1s steps(1) infinite;
+}
+
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Elements hidden before the hero timeline starts (motion-ok only). */
+.motion-ok [data-hero-hidden] {
+  opacity: 0;
+}
+.motion-ok [data-done="true"] [data-hero-hidden] {
+  opacity: 1;
+}
+
+/* Replay only makes sense when motion is enabled. */
+.replay-btn {
+  visibility: hidden;
+}
+.motion-ok .replay-btn {
+  visibility: visible;
+}
+
+/* Final composition (narrow stage): editor on top, product overlapping below. */
+.stage-editor {
+  width: 100%;
+}
+.stage-product {
+  width: 90%;
+}
+@container (min-width: 520px) {
+  .stage-editor {
+    width: 73%;
+  }
+  .stage-product {
+    width: 68%;
+  }
+}
+
+/* Hero copy: CSS-only entrance so the headline never waits for JavaScript. */
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.hero-in {
+  animation: hero-in 0.8s var(--ease-out) both;
+  animation-delay: var(--d, 0ms);
+}
+
+/* ========================================
+   6a. NAVIGATION DOCK
+   Open header over the hero → compact centred dock in the content.
+======================================== */
+
+.dock {
+  --dock-h: var(--nav-height);
+  width: min(100% - 32px, 1200px);
+  margin: 0 auto;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: transparent;
+  transition:
+    width var(--dur-slow) var(--ease-out),
+    margin-top var(--dur-slow) var(--ease-out),
+    background-color var(--dur-base) var(--ease-out),
+    border-color var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-slow) var(--ease-out);
+}
+.dock > nav {
+  height: var(--dock-h);
+  transition: height var(--dur-slow) var(--ease-out);
+}
+.dock[data-state="docked"],
+.dock[data-state="open"] {
+  --dock-h: 52px;
+  width: min(100% - 24px, 820px);
+  margin-top: 12px;
+  background: rgb(21 23 32 / 0.94);
+  border-color: var(--border);
+  box-shadow: 0 18px 44px -26px rgb(0 0 0 / 0.9);
+  backdrop-filter: blur(8px);
+}
+.dock-identity {
+  align-items: center;
+  max-width: 260px;
+  overflow: hidden;
+  transition:
+    max-width var(--dur-slow) var(--ease-out),
+    opacity var(--dur-base) var(--ease-out);
+}
+.dock[data-state="docked"] .dock-identity {
+  max-width: 0;
+  opacity: 0;
+}
+.dock[data-state="docked"] .dock-kbd {
+  display: none;
+}
+
+.dock-link {
+  position: relative;
+  display: inline-flex;
+  height: 36px;
+  align-items: center;
+  padding-inline: 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: var(--muted);
+  transition: color var(--dur-fast) var(--ease-out);
+}
+.dock-link:hover,
+.dock-link:focus-visible,
+.dock-link.is-active {
+  color: var(--foreground);
+}
+.dock-link::after {
+  content: "";
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 12px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  transform: translateX(-50%) scaleX(0);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.dock-link.is-active::after {
+  transform: translateX(-50%) scaleX(1);
+}
+/* Label rolls up to reveal the destination route. */
+.dock-roll {
+  display: inline-flex;
+  flex-direction: column;
+  height: 20px;
+  overflow: hidden;
+  line-height: 20px;
+}
+.dock-roll > span {
+  display: flex;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.dock-link:hover .dock-roll > span,
+.dock-link:focus-visible .dock-roll > span {
+  transform: translateY(-20px);
+}
+
+/* ========================================
+   6c. HOMEPAGE COMPOSITIONS
+======================================== */
+
+/* Work index rows */
+.work-row {
+  position: relative;
+  outline-offset: 6px;
+}
+@media (min-width: 1024px) {
+  .work-row::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: -1px;
+    height: 1px;
+    width: 100%;
+    background: var(--accent);
+    transform-origin: left;
+    transform: scaleX(0);
+    transition: transform var(--dur-slow) var(--ease-out);
+  }
+  .work-row[data-active]::before {
+    transform: scaleX(1);
+  }
+}
+
+/* Experience facets */
+.facet-tab {
+  position: relative;
+  padding: 10px 14px 12px;
+  font-size: 14px;
+  color: var(--muted);
+  transition: color var(--dur-fast) var(--ease-out);
+}
+.facet-tab:hover {
+  color: var(--foreground);
+}
+.facet-tab.is-selected {
+  color: var(--foreground);
+}
+.facet-tab::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: -1px;
+  height: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.facet-tab.is-selected::after {
+  transform: scaleX(1);
+}
+.facet-panel {
+  animation: facet-in var(--dur-base) var(--ease-out) both;
+}
+@keyframes facet-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Capability matrix */
+.capability {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 11px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--foreground);
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+.capability:hover {
+  border-color: var(--border-hover);
+}
+.capability-count {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--subtle);
+}
+.capability.is-related {
+  border-color: rgb(79 125 255 / 0.45);
+  background: rgb(24 38 74 / 0.45);
+}
+.capability.is-focus {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.capability.is-focus .capability-count,
+.capability.is-related .capability-count {
+  color: var(--secondary-blue);
+}
+.capability.is-pinned {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.capability.is-pinned .capability-count {
+  color: rgb(255 255 255 / 0.75);
+}
+.capability.is-dim {
+  opacity: 0.38;
+}
+
+/* Recognition rows */
+.recognition-row .recognition-arrow {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.recognition-row:hover .recognition-arrow,
+.recognition-row:focus-visible .recognition-arrow {
+  transform: translate(3px, -3px);
+}
+
+/* ========================================
+   6b. SECTION NAVIGATION INSTRUMENT
+   A graduated scale, not a timeline: no connecting line, no dots.
+======================================== */
+
+.rail-tick {
+  position: relative;
+  display: block;
+  height: 2px;
+  width: 12px;
+  border-radius: 1px;
+  background: var(--border-hover);
+  overflow: hidden;
+  transition:
+    width var(--dur-base) var(--ease-out),
+    background-color var(--dur-base) var(--ease-out);
+}
+.rail-tick.is-passed {
+  background: #4b5268;
+}
+.group:hover .rail-tick:not(.is-active),
+.group:focus-visible .rail-tick:not(.is-active) {
+  width: 18px;
+  background: var(--muted);
+}
+.rail-tick.is-active {
+  width: 30px;
+  background: rgb(79 125 255 / 0.28);
+}
+/* The active tick doubles as a progress gauge for the current section. */
+.rail-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  transform: scaleX(max(0.08, var(--section-progress, 0)));
+  transition: transform 120ms linear;
+}
+.rail-minor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 5px;
+  height: 1px;
+  background: var(--border);
+}
+.rail-label {
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgb(9 10 15 / 0.92);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--foreground);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-4px, -50%);
+}
+.rail-label {
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+.rail-label {
+  z-index: 1;
+}
+.group:hover .rail-label,
+.group:focus-visible .rail-label {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+/* Section change: the newly active tick draws in, the counter rolls. */
+.rail-tick.is-active {
+  animation: tick-in var(--dur-slow) var(--ease-out) both;
+}
+@keyframes tick-in {
+  from {
+    width: 12px;
+  }
+}
+.rail-count {
+  display: inline-block;
+  animation: count-in var(--dur-base) var(--ease-out) both;
+}
+@keyframes count-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* Compact control (below 1360px): progress ring + current section. */
+.section-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background: conic-gradient(var(--accent) calc(var(--section-progress, 0) * 360deg), var(--border) 0);
+  color: var(--foreground);
+}
+.section-ring::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: inherit;
+  background: var(--surface);
+}
+.section-ring > * {
+  position: relative;
+}
+.section-chip-in,
+.section-chip-out {
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-out);
+}
+.section-chip-out {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+}
+
+/* ========================================
+   7. SCROLLBAR
+======================================== */
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--background);
+}
+::-webkit-scrollbar-thumb {
+  background: #2a2d3b;
+  border-radius: 20px;
+  border: 2px solid var(--background);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-hover);
+}
+
+/* ========================================
+   8. REDUCED MOTION
+======================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .hero-in {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ========================================
+   9. COMMAND PALETTE / PAGE HEADERS / PROSE
+======================================== */
+
+@keyframes palette-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.palette-in {
+  animation: palette-in 0.22s var(--ease-out) both;
+}
+
+.page-top {
+  padding-top: calc(var(--nav-height) + clamp(48px, 8vw, 96px));
+}
+
+.prose-portfolio p + p {
+  margin-top: 1.1em;
+}
+
+/* ========================================
+   10. PRINT (resume)
+======================================== */
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+    color: #111 !important;
+  }
+  .skip-link,
+  .print\:hidden {
+    display: none !important;
+  }
+  .page-top {
+    padding-top: 0 !important;
+  }
+  .print-plain,
+  .print-plain * {
+    background: transparent !important;
+    color: #111 !important;
+    border-color: #ccc !important;
+    box-shadow: none !important;
+  }
+  .print-plain a {
+    text-decoration: none;
+  }
+  .print-avoid-break {
+    break-inside: avoid;
+  }
 }

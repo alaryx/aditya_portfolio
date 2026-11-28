@@ -1,0 +1,511 @@
+// Portfolio + CMS schema.
+// PostgreSQL is the source of truth for all structured content; Cloudinary
+// stores binary media, referenced here through MediaAsset.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────────────────────────────────────────
+// Auth
+// ─────────────────────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  VIEWER
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  /// scrypt hash in the form `scrypt$N$r$p$salt$hash` — never the password itself.
+  passwordHash String
+  role         Role     @default(VIEWER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions   Session[]
+  activities ActivityLog[]
+}
+
+/// Server-side sessions. The cookie carries a random token; only its SHA-256 hash is stored.
+model Session {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique
+  userId     String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Sliding-window rate limiting (login attempts, contact submissions).
+/// `key` is a SHA-256 hash, so no raw IPs or emails are stored.
+model RateLimitEvent {
+  id        String   @id @default(cuid())
+  bucket    String
+  key       String
+  createdAt DateTime @default(now())
+
+  @@index([bucket, key, createdAt])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Media (Cloudinary)
+// ─────────────────────────────────────────────────────────────
+
+enum MediaResourceType {
+  IMAGE
+  VIDEO
+  RAW
+}
+
+model MediaAsset {
+  id                 String            @id @default(cuid())
+  cloudinaryPublicId String            @unique
+  secureUrl          String
+  resourceType       MediaResourceType
+  format             String?
+  width              Int?
+  height             Int?
+  bytes              Int
+  originalFilename   String?
+  altText            String?
+  createdAt          DateTime          @default(now())
+
+  projectMedia       ProjectMedia[]
+  profileImageFor    Profile[]         @relation("ProfileImage")
+  resumeFor          Profile[]         @relation("ProfileResume")
+  certifications     Certification[]
+  achievements       Achievement[]
+  experienceMedia    Experience[]
+
+  @@index([resourceType, createdAt])
+}
+
+enum ProjectMediaType {
+  THUMBNAIL
+  HERO
+  GALLERY
+}
+
+/// Join between a project and a media asset, with presentation metadata.
+/// Asset deletion is RESTRICTed while referenced.
+model ProjectMedia {
+  id           String           @id @default(cuid())
+  projectId    String
+  assetId      String
+  mediaType    ProjectMediaType @default(GALLERY)
+  altText      String?
+  caption      String?
+  displayOrder Int              @default(0)
+  isFeatured   Boolean          @default(false)
+  createdAt    DateTime         @default(now())
+
+  project Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  asset   MediaAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@unique([projectId, assetId])
+  @@index([projectId, displayOrder])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Profile & settings
+// ─────────────────────────────────────────────────────────────
+
+/// Singleton row (id = "main").
+model Profile {
+  id                  String   @id @default("main")
+  name                String
+  headline            String
+  professionalSummary String
+  biography           String
+  location            String?
+  email               String
+  githubUrl           String?
+  linkedinUrl         String?
+  profileImageId      String?
+  resumeAssetId       String?
+  /// Free text shown as an availability indicator; null hides it.
+  availabilityStatus  String?
+  updatedAt           DateTime @updatedAt
+
+  profileImage MediaAsset? @relation("ProfileImage", fields: [profileImageId], references: [id], onDelete: SetNull)
+  resumeAsset  MediaAsset? @relation("ProfileResume", fields: [resumeAssetId], references: [id], onDelete: SetNull)
+}
+
+model SiteSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+// ─────────────────────────────────────────────────────────────
+// Skills
+// ─────────────────────────────────────────────────────────────
+
+model SkillCategory {
+  id           String  @id @default(cuid())
+  name         String
+  slug         String  @unique
+  description  String?
+  displayOrder Int     @default(0)
+
+  skills Skill[]
+
+  @@index([displayOrder])
+}
+
+model Skill {
+  id           String   @id @default(cuid())
+  name         String
+  slug         String   @unique
+  categoryId   String
+  description  String?
+  officialUrl  String?
+  logoUrl      String?
+  featured     Boolean  @default(false)
+  displayOrder Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  category       SkillCategory        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  projects       ProjectSkill[]
+  experiences    ExperienceSkill[]
+  certifications CertificationSkill[]
+
+  @@index([categoryId, displayOrder])
+  @@index([name])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Projects
+// ─────────────────────────────────────────────────────────────
+
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model Project {
+  id                   String        @id @default(cuid())
+  title                String
+  slug                 String        @unique
+  category             String
+  shortDescription     String
+  fullDescription      String
+  problemStatement     String?
+  proposedSolution     String?
+  /// Structured diagram: { nodes: [{ id, label, kind, detail? }], edges: [{ from, to, label? }] }.
+  /// Null when the real architecture is unknown — never fabricated.
+  architecture         Json?
+  keyFeatures          String[]
+  contributions        String[]
+  technicalChallenges  String[]
+  engineeringDecisions String[]
+  learnings            String[]
+  csConcepts           String[]
+  role                 String?
+  startDate            DateTime?
+  endDate              DateTime?
+  githubUrl            String?
+  liveUrl              String?
+  featured             Boolean       @default(false)
+  /// DRAFT = private, PUBLISHED = public, ARCHIVED = public but listed as archive.
+  status               ContentStatus @default(DRAFT)
+  publishedAt          DateTime?
+  displayOrder         Int           @default(0)
+  /// Identity colour for cards (hex).
+  accentColor          String?
+  /// Key of the built-in illustrative mockup to show when no media exists.
+  previewKey           String?
+  seoTitle             String?
+  seoDescription       String?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  skills          ProjectSkill[]
+  media           ProjectMedia[]
+  experiences     ExperienceProject[]
+  achievements    Achievement[]
+  contactMessages ContactMessage[]
+  analyticsEvents AnalyticsEvent[]
+
+  @@index([status, displayOrder])
+  @@index([featured])
+  @@index([category])
+}
+
+model ProjectSkill {
+  projectId String
+  skillId   String
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  skill   Skill   @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@id([projectId, skillId])
+  @@index([skillId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Experience
+// ─────────────────────────────────────────────────────────────
+
+enum EmploymentType {
+  INTERNSHIP
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  FREELANCE
+}
+
+model Experience {
+  id               String         @id @default(cuid())
+  company          String
+  role             String
+  slug             String         @unique
+  employmentType   EmploymentType @default(INTERNSHIP)
+  location         String?
+  summary          String
+  description      String
+  startDate        DateTime
+  endDate          DateTime?
+  current          Boolean        @default(false)
+  responsibilities String[]
+  achievements     String[]
+  /// Ordered stages of ownership, e.g. ["Schema", "REST API", …].
+  lifecycle        String[]
+  /// [{ title, detail }]
+  highlights       Json?
+  /// [{ name, scope }] — user roles served by the product built.
+  userRoles        Json?
+  mentor           String?
+  mediaAssetId     String?
+  featured         Boolean        @default(false)
+  published        Boolean        @default(false)
+  displayOrder     Int            @default(0)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  skills     ExperienceSkill[]
+  projects   ExperienceProject[]
+  mediaAsset MediaAsset?         @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
+
+  @@index([published, displayOrder])
+}
+
+model ExperienceSkill {
+  experienceId String
+  skillId      String
+
+  experience Experience @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+  skill      Skill      @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@id([experienceId, skillId])
+  @@index([skillId])
+}
+
+model ExperienceProject {
+  experienceId String
+  projectId    String
+
+  experience Experience @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+  project    Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@id([experienceId, projectId])
+  @@index([projectId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Education, certifications, achievements, leadership
+// ─────────────────────────────────────────────────────────────
+
+model Education {
+  id            String    @id @default(cuid())
+  institution   String
+  qualification String
+  fieldOfStudy  String?
+  location      String?
+  startDate     DateTime?
+  endDate       DateTime?
+  /// Score/grade as written on the record, e.g. "80.2%".
+  grade         String?
+  board         String?
+  description   String?
+  displayOrder  Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([displayOrder])
+}
+
+model Certification {
+  id                 String    @id @default(cuid())
+  title              String
+  slug               String    @unique
+  issuer             String
+  issueDate          DateTime?
+  /// Only a real verification URL — never fabricated.
+  credentialUrl      String?
+  certificateMediaId String?
+  description        String?
+  displayOrder       Int       @default(0)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  certificateMedia MediaAsset?          @relation(fields: [certificateMediaId], references: [id], onDelete: SetNull)
+  skills           CertificationSkill[]
+
+  @@index([displayOrder])
+}
+
+model CertificationSkill {
+  certificationId String
+  skillId         String
+
+  certification Certification @relation(fields: [certificationId], references: [id], onDelete: Cascade)
+  skill         Skill         @relation(fields: [skillId], references: [id], onDelete: Restrict)
+
+  @@id([certificationId, skillId])
+  @@index([skillId])
+}
+
+model Achievement {
+  id           String    @id @default(cuid())
+  title        String
+  slug         String    @unique
+  organisation String
+  /// e.g. "Winner", "Participant".
+  outcome      String?
+  date         DateTime?
+  description  String
+  category     String
+  featured     Boolean   @default(false)
+  mediaAssetId String?
+  projectId    String?
+  displayOrder Int       @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  mediaAsset MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
+  project    Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([displayOrder])
+}
+
+model Leadership {
+  id               String    @id @default(cuid())
+  organisation     String
+  role             String
+  slug             String    @unique
+  startDate        DateTime?
+  endDate          DateTime?
+  description      String
+  responsibilities String[]
+  displayOrder     Int       @default(0)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([displayOrder])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Contact
+// ─────────────────────────────────────────────────────────────
+
+enum InquiryType {
+  EMPLOYMENT
+  FREELANCE
+  COLLABORATION
+  TECHNICAL_DISCUSSION
+  OTHER
+}
+
+enum MessageStatus {
+  NEW
+  READ
+  REPLIED
+  ARCHIVED
+}
+
+enum EmailDeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  NOT_CONFIGURED
+}
+
+model ContactMessage {
+  id               String              @id @default(cuid())
+  name             String
+  email            String
+  subject          String
+  message          String
+  inquiryType      InquiryType         @default(OTHER)
+  relatedProjectId String?
+  status           MessageStatus       @default(NEW)
+  emailStatus      EmailDeliveryStatus @default(PENDING)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  relatedProject Project? @relation(fields: [relatedProjectId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([inquiryType])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Analytics & audit
+// ─────────────────────────────────────────────────────────────
+
+enum AnalyticsEventType {
+  PAGE_VIEW
+  PROJECT_VIEW
+  RESUME_DOWNLOAD
+  CONTACT_SUBMIT
+  CTA_CLICK
+}
+
+/// Privacy-conscious: no IP, user agent, cookies or visitor identifiers.
+model AnalyticsEvent {
+  id           String             @id @default(cuid())
+  type         AnalyticsEventType
+  path         String
+  projectId    String?
+  label        String?
+  /// Hostname of the referrer only (e.g. "linkedin.com"), never the full URL.
+  referrerHost String?
+  createdAt    DateTime           @default(now())
+
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([type, createdAt])
+  @@index([projectId])
+}
+
+/// Recent content changes for the dashboard.
+model ActivityLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String
+  entityType String
+  entityId   String?
+  summary    String
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+}
